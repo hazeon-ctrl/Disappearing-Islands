@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disappearing Islands</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(to bottom, #5dade2, #2980b9);
+        }
+
+        #game-container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            padding: 24px;
+            max-width: 850px;
+        }
+
+        #menu-screen, #win-screen {
+            text-align: center;
+            background: white;
+            border-radius: 12px;
+            padding: 48px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 16px;
+            color: #2c3e50;
+        }
+
+        .menu-text {
+            color: #555;
+            margin-bottom: 24px;
+            max-width: 500px;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 32px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #2980b9;
+        }
+
+        #stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+
+        #canvas {
+            border: 4px solid #2c3e50;
+            border-radius: 8px;
+            cursor: pointer;
+            background: #d6eaf8;
+            display: block;
+        }
+
+        #controls {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .control-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px 12px;
+            font-size: 0.9rem;
+            min-height: 80px;
+        }
+
+        .control-btn svg {
+            margin-bottom: 6px;
+        }
+
+        .control-btn.green {
+            background: #27ae60;
+        }
+
+        .control-btn.green:hover:not(:disabled) {
+            background: #229954;
+        }
+
+        .control-btn.blue {
+            background: #3498db;
+        }
+
+        .control-btn.blue:hover:not(:disabled) {
+            background: #2980b9;
+        }
+
+        .control-btn.orange {
+            background: #e67e22;
+        }
+
+        .control-btn.orange:hover:not(:disabled) {
+            background: #d35400;
+        }
+
+        .control-btn.purple {
+            background: #9b59b6;
+        }
+
+        .control-btn:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        .cooldown {
+            font-size: 0.75rem;
+            margin-top: 4px;
+        }
+
+        #instructions {
+            margin-top: 16px;
+            background: #ecf0f1;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            color: #555;
+            line-height: 1.5;
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .win-stats {
+            font-size: 1.5rem;
+            margin: 16px 0;
+            color: #27ae60;
+        }
+    </style>
+</head>
+<body>
+<div id="menu-screen">
+    <h1>🏝️ Disappearing Islands</h1>
+    <p class="menu-text">
+        Connect the mainlands before the rising water submerges all islands!
+        Build bridges, raise islands, and manage your resources wisely.
+    </p>
+    <button onclick="startGame()">Start Game</button>
+</div>
+
+<div id="game-container" class="hidden">
+    <div id="stats">
+        <div class="stat-item">
+            <span>Score: <span id="score">0</span></span>
+            <span style="margin-left: 20px">Time: <span id="time">0:00</span></span>
+        </div>
+        <div class="stat-item">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#3498db">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+            </svg>
+            <span>Water Level: <span id="water-level">0</span></span>
+        </div>
+    </div>
+
+    <canvas id="canvas" width="800" height="600"></canvas>
+
+    <div id="controls">
+        <button class="control-btn green" id="raise-btn" onclick="raiseIsland()">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 20h18M12 4v12m0-12l-4 4m4-4l4 4"/>
+            </svg>
+            <span>Raise Island</span>
+            <span class="cooldown" id="raise-cooldown"></span>
+        </button>
+
+        <button class="control-btn blue" id="lower-btn" onclick="lowerWater()">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+            </svg>
+            <span>Lower Water</span>
+            <span class="cooldown" id="lower-cooldown"></span>
+        </button>
+
+        <button class="control-btn orange" id="repair-btn" onclick="repairBridges()">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M6 20L4 22m10-2l2 2m-5-7v5M3 11l7-7 7 7M5 11v5"/>
+            </svg>
+            <span>Repair All</span>
+            <span class="cooldown" id="repair-cooldown"></span>
+        </button>
+
+        <button class="control-btn purple" disabled>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 5v14m7-7H5"/>
+            </svg>
+            <span>Build Bridge</span>
+            <span class="cooldown" id="bridge-cooldown"></span>
+        </button>
+    </div>
+
+    <div id="instructions">
+        <strong>How to Play:</strong> Click two islands to build a bridge between them.
+        Taller islands can reach further! (Base: 160px + 30px per height level of each island)
+        Select an island and use "Raise Island" to save it from water and increase bridge range.
+        Bridges decay over time - repair them! Connect both mainlands to win!
+    </div>
+</div>
+
+<div id="win-screen" class="hidden">
+    <h1>🎉 Victory!</h1>
+    <div class="win-stats">
+        <div>Score: <span id="final-score">0</span></div>
+        <div>Time: <span id="final-time">0:00</span></div>
+    </div>
+    <button onclick="startGame()">Play Again</button>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    //audio
+    const selectIsland = new Audio("gameboy-pluck.mp3")
+    selectIsland.volume = 0.16;
+
+    let gameState = 'menu';
+    let waterLevel = 0;
+    let islands = [];
+    let bridges = [];
+    let selectedIsland = null;
+    let score = 0;
+    let gameTime = 0;
+    let cooldowns = { bridge: 0, raise: 0, lower: 0, repair: 0 };
+
+    const BASE_BRIDGE_LENGTH = 160;
+    const HEIGHT_BONUS_PER_LEVEL = 30;
+    const BRIDGE_BUILD_TIME = 3000;
+    const REPAIR_TIME = 1500;
+    const WATER_RISE_INTERVAL = 28000;
+    const BRIDGE_DECAY_INTERVAL = 15000;
+
+    let waterTimer, bridgeDecayTimer, gameTimer, cooldownTimer;
+
+    function startGame() {
+        document.getElementById('menu-screen').classList.add('hidden');
+        document.getElementById('win-screen').classList.add('hidden');
+        document.getElementById('game-container').classList.remove('hidden');
+
+        islands = generateIslands();
+        bridges = [];
+        waterLevel = 0;
+        selectedIsland = null;
+        score = 0;
+        gameTime = 0;
+        cooldowns = { bridge: 0, raise: 0, lower: 0, repair: 0 };
+        gameState = 'playing';
+
+        updateUI();
+        drawGame();
+        startTimers();
+    }
+
+    function generateIslands() {
+        const newIslands = [];
+        newIslands.push({ x: 50, y: 300, height: 3, type: 'mainland', id: 'left' });
+        newIslands.push({ x: 750, y: 300, height: 3, type: 'mainland', id: 'right' });
+
+        for (let i = 0; i < 8; i++) {
+            newIslands.push({
+                x: 150 + Math.random() * 500,
+                y: 150 + Math.random() * 300,
+                height: Math.floor(Math.random() * 3) + 1,
+                type: 'island',
+                id: 'island-' + i
+            });
+        }
+
+        return newIslands;
+    }
+
+    function startTimers() {
+        clearTimers();
+
+        waterTimer = setInterval(function() {
+            waterLevel = Math.min(waterLevel + 1, 4);
+            updateUI();
+            drawGame();
+        }, WATER_RISE_INTERVAL);
+
+        bridgeDecayTimer = setInterval(function() {
+            bridges = bridges.map(function(bridge) {
+                return {
+                    from: bridge.from,
+                    to: bridge.to,
+                    health: Math.max(0, bridge.health - 20)
+                };
+            });
+            drawGame();
+        }, BRIDGE_DECAY_INTERVAL);
+
+        gameTimer = setInterval(function() {
+            gameTime++;
+            updateUI();
+        }, 1000);
+
+        cooldownTimer = setInterval(function() {
+            cooldowns.bridge = Math.max(0, cooldowns.bridge - 100);
+            cooldowns.raise = Math.max(0, cooldowns.raise - 100);
+            cooldowns.lower = Math.max(0, cooldowns.lower - 100);
+            cooldowns.repair = Math.max(0, cooldowns.repair - 100);
+            updateCooldownUI();
+        }, 100);
+    }
+
+    function clearTimers() {
+        clearInterval(waterTimer);
+        clearInterval(bridgeDecayTimer);
+        clearInterval(gameTimer);
+        clearInterval(cooldownTimer);
+    }
+
+    function drawGame() {
+        ctx.clearRect(0, 0, 800, 600);
+
+        const waterOpacity = 0.3 + waterLevel * 0.15;
+        const waterColor = 'rgba(41, 128, 185, ' + waterOpacity + ')';
+        ctx.fillStyle = waterColor;
+        ctx.fillRect(0, 0, 800, 600);
+
+        bridges.forEach(function(bridge) {
+            const from = islands.find(function(i) { return i.id === bridge.from; });
+            const to = islands.find(function(i) { return i.id === bridge.to; });
+
+            if (!from || !to) return;
+            if (from.height <= waterLevel || to.height <= waterLevel) return;
+
+            const healthRatio = bridge.health / 100;
+            ctx.strokeStyle = healthRatio > 0.5 ? '#8B4513' : healthRatio > 0.2 ? '#CD853F' : '#FF6347';
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(to.x, to.y);
+            ctx.stroke();
+
+            ctx.fillStyle = 'white';
+            ctx.font = '12px Arial';
+            const midX = (from.x + to.x) / 2;
+            const midY = (from.y + to.y) / 2;
+            ctx.fillText(Math.round(bridge.health) + '%', midX - 15, midY - 5);
+        });
+
+        islands.forEach(function(island) {
+            if (island.height <= waterLevel && island.type !== 'mainland') return;
+
+            const radius = island.type === 'mainland' ? 35 : 30;
+            const baseColor = island.type === 'mainland' ? '#27ae60' : '#2ecc71';
+
+            const gradient = ctx.createRadialGradient(island.x, island.y - 5, 5, island.x, island.y, radius);
+            gradient.addColorStop(0, baseColor);
+            gradient.addColorStop(1, island.type === 'mainland' ? '#1e8449' : '#27ae60');
+
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(island.x, island.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (selectedIsland && selectedIsland.id === island.id) {
+                ctx.strokeStyle = '#f39c12';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(island.x, island.y, radius + 5, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 24px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(island.height, island.x, island.y);
+        });
+    }
+
+    canvas.addEventListener('click', function(e) {
+        if (gameState !== 'playing') return;
+
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        const clickedIsland = islands.find(function(island) {
+            if (island.height <= waterLevel && island.type !== 'mainland') return false;
+            const radius = island.type === 'mainland' ? 35 : 30;
+            const dist = Math.sqrt((x - island.x) * (x - island.x) + (y - island.y) * (y - island.y));
+            return dist <= radius;
+        });
+
+        if (clickedIsland) {
+            selectIsland.play();
+            if (!selectedIsland) {
+                selectedIsland = clickedIsland;
+            } else if (selectedIsland.id === clickedIsland.id) {
+                selectedIsland = null;
+            } else {
+                buildBridge(selectedIsland, clickedIsland);
+            }
+        } else {
+            selectedIsland = null;
+        }
+
+        drawGame();
+    });
+
+    function buildBridge(from, to) {
+        if (cooldowns.bridge > 0) return;
+
+        const dx = from.x - to.x;
+        const dy = from.y - to.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        const maxBridgeLength = BASE_BRIDGE_LENGTH +
+            (from.height * HEIGHT_BONUS_PER_LEVEL) +
+            (to.height * HEIGHT_BONUS_PER_LEVEL);
+
+        if (dist > maxBridgeLength) {
+            alert('Islands too far apart! Max distance: ' + Math.round(maxBridgeLength) + 'px (Height ' + from.height + ' + Height ' + to.height + ')');
+            selectedIsland = null;
+            return;
+        }
+
+        const existingBridge = bridges.find(function(b) {
+            return (b.from === from.id && b.to === to.id) || (b.from === to.id && b.to === from.id);
+        });
+
+        if (existingBridge) {
+            alert('Bridge already exists!');
+            selectedIsland = null;
+            return;
+        }
+
+        bridges.push({
+            from: from.id,
+            to: to.id,
+            health: 100
+        });
+
+        cooldowns.bridge = BRIDGE_BUILD_TIME;
+        score += 10;
+        selectedIsland = null;
+        updateUI();
+        drawGame();
+        checkWinCondition();
+    }
+
+    function raiseIsland() {
+        if (!selectedIsland || cooldowns.raise > 0 || selectedIsland.type === 'mainland') return;
+
+        islands = islands.map(function(island) {
+            if (island.id === selectedIsland.id) {
+                return {
+                    x: island.x,
+                    y: island.y,
+                    height: Math.min(island.height + 1, 5),
+                    type: island.type,
+                    id: island.id
+                };
+            }
+            return island;
+        });
+
+        cooldowns.raise = 4000;
+        score += 5;
+        updateUI();
+        drawGame();
+    }
+
+    function lowerWater() {
+        if (cooldowns.lower > 0 || waterLevel === 0) return;
+
+        waterLevel = Math.max(waterLevel - 1, 0);
+        cooldowns.lower = 10000;
+        score += 15;
+        updateUI();
+        drawGame();
+    }
+
+    function repairBridges() {
+        if (cooldowns.repair > 0) return;
+
+        bridges = bridges.map(function(bridge) {
+            return {
+                from: bridge.from,
+                to: bridge.to,
+                health: Math.min(100, bridge.health + 40)
+            };
+        });
+
+        cooldowns.repair = REPAIR_TIME;
+        score += 3;
+        updateUI();
+        drawGame();
+    }
+
+    function checkWinCondition() {
+        const leftMainland = islands.find(function(i) { return i.id === 'left'; });
+        const rightMainland = islands.find(function(i) { return i.id === 'right'; });
+
+        const visited = new Set();
+        const queue = [leftMainland.id];
+        visited.add(leftMainland.id);
+
+        while (queue.length > 0) {
+            const current = queue.shift();
+
+            if (current === rightMainland.id) {
+                winGame();
+                return;
+            }
+
+            bridges.forEach(function(bridge) {
+                if (bridge.health <= 0) return;
+
+                const fromIsland = islands.find(function(i) { return i.id === bridge.from; });
+                const toIsland = islands.find(function(i) { return i.id === bridge.to; });
+
+                if (!fromIsland || !toIsland) return;
+                if (fromIsland.height <= waterLevel || toIsland.height <= waterLevel) return;
+
+                if (bridge.from === current && !visited.has(bridge.to)) {
+                    visited.add(bridge.to);
+                    queue.push(bridge.to);
+                } else if (bridge.to === current && !visited.has(bridge.from)) {
+                    visited.add(bridge.from);
+                    queue.push(bridge.from);
+                }
+            });
+        }
+    }
+
+    function winGame() {
+        gameState = 'won';
+        clearTimers();
+        document.getElementById('game-container').classList.add('hidden');
+        document.getElementById('win-screen').classList.remove('hidden');
+        document.getElementById('final-score').textContent = score;
+        document.getElementById('final-time').textContent = formatTime(gameTime);
+    }
+
+    function updateUI() {
+        document.getElementById('score').textContent = score;
+        document.getElementById('time').textContent = formatTime(gameTime);
+        document.getElementById('water-level').textContent = waterLevel;
+    }
+
+    function updateCooldownUI() {
+        document.getElementById('raise-btn').disabled =
+            !selectedIsland || selectedIsland.type === 'mainland' || cooldowns.raise > 0;
+        document.getElementById('lower-btn').disabled =
+            waterLevel === 0 || cooldowns.lower > 0;
+        document.getElementById('repair-btn').disabled = cooldowns.repair > 0;
+
+        document.getElementById('raise-cooldown').textContent =
+            cooldowns.raise > 0 ? (cooldowns.raise / 1000).toFixed(1) + 's' : '';
+        document.getElementById('lower-cooldown').textContent =
+            cooldowns.lower > 0 ? (cooldowns.lower / 1000).toFixed(1) + 's' : '';
+        document.getElementById('repair-cooldown').textContent =
+            cooldowns.repair > 0 ? (cooldowns.repair / 1000).toFixed(1) + 's' : '';
+        document.getElementById('bridge-cooldown').textContent =
+            cooldowns.bridge > 0 ? (cooldowns.bridge / 1000).toFixed(1) + 's' : '';
+    }
+
+    function formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return mins + ':' + (secs < 10 ? '0' : '') + secs;
+    }
+</script>
+</body>
+</html>
